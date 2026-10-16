@@ -25,6 +25,18 @@ public class PassthroughTableMaskController : MonoBehaviour
         VrOnly = 2,
     }
 
+    [System.Serializable]
+    private struct ControllerButton
+    {
+        public OVRInput.Controller controller;
+        public OVRInput.Button button;
+
+        public bool GetDown()
+        {
+            return OVRInput.GetDown(button, controller);
+        }
+    }
+
     [Header("References")]
     [SerializeField] private Renderer maskRenderer;
     [SerializeField] private EnvironmentDepthManager depthManager;
@@ -42,6 +54,10 @@ public class PassthroughTableMaskController : MonoBehaviour
     [SerializeField] private OcclusionShadersMode occlusionMode = OcclusionShadersMode.HardOcclusion;
     [SerializeField] private bool enableDepthOnlyWhileMaskEnabled = true;
 
+    [Header("Virtual Scene")]
+    [Tooltip("シーンのルートでこの名前を持つオブジェクトを仮想環境として扱い、表示モードに応じて表示／非表示を切り替える。")]
+    [SerializeField] private string[] virtualSceneRootNames = { "Environment" };
+
     [Header("Debug Fake Table (fallback)")]
     [Tooltip("セットすると Room Setup なしでこの Transform を机として扱う")]
     [SerializeField] private Transform debugFakeTable;
@@ -51,7 +67,15 @@ public class PassthroughTableMaskController : MonoBehaviour
 
     [Header("Controller Input")]
     [SerializeField] private bool useControllerInput = true;
+    [SerializeField] private ControllerButton displayModeButton = new ControllerButton { controller = OVRInput.Controller.RTouch, button = OVRInput.Button.One };
+    [SerializeField] private ControllerButton reloadMrukButton = new ControllerButton { controller = OVRInput.Controller.LTouch, button = OVRInput.Button.One };
+    [SerializeField] private ControllerButton roomSetupButton = new ControllerButton { controller = OVRInput.Controller.LTouch, button = OVRInput.Button.Two };
+    [SerializeField] private ControllerButton selectTableButton = new ControllerButton { controller = OVRInput.Controller.RTouch, button = OVRInput.Button.PrimaryIndexTrigger };
+    [SerializeField] private ControllerButton snapFakeTableButton = new ControllerButton { controller = OVRInput.Controller.RTouch, button = OVRInput.Button.Two };
     [SerializeField] private float upwardAdjustSpeed = 0.3f;
+    [Tooltip("机の内側に書く alpha。0 でパススルーのみ、1 で VR のみ")]
+    [SerializeField, Range(0f, 1f)] private float insideAlpha = 0f;
+    [SerializeField] private float insideAlphaAdjustSpeed = 0.5f;
     [SerializeField] private float tableSelectRayLength = 5f;
     [SerializeField] private bool showSelectionRay = true;
     [SerializeField] private float selectionRayWidth = 0.01f;
@@ -90,6 +114,7 @@ public class PassthroughTableMaskController : MonoBehaviour
     private static readonly int BoundsMinID = Shader.PropertyToID("_BoundsMin");
     private static readonly int BoundsMaxID = Shader.PropertyToID("_BoundsMax");
     private static readonly int W2BLocalID  = Shader.PropertyToID("_TableWorldToBoundsLocal");
+    private static readonly int InsideAlphaID = Shader.PropertyToID("_InsideAlpha");
     private static readonly int DebugMaskModeID = Shader.PropertyToID("_DebugMaskMode");
     private static readonly int DebugOverlayAlphaID = Shader.PropertyToID("_DebugOverlayAlpha");
 
@@ -150,6 +175,7 @@ public class PassthroughTableMaskController : MonoBehaviour
     private bool _lastLeftIndexAdjust;
     private bool _lastLeftGripAdjust;
     private int _selectedTrimTarget;
+    private bool _insideAlphaInitialized;
 
     // ===== Unity lifecycle =====
 
@@ -173,6 +199,12 @@ public class PassthroughTableMaskController : MonoBehaviour
             Debug.Log("[PTMC] TrackingOrigin set to FloorLevel");
         }
 
+        // Eye buffer を straight alpha で合成させる。マスクは alpha だけを書くので、premultiplied だと alpha 0 でも VR の RGB が残る。
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN || UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX || UNITY_ANDROID
+        OVRManager.eyeFovPremultipliedAlphaModeEnabled = false;
+        Debug.Log("[PTMC] EyeFov premultiplied alpha mode disabled");
+#endif
+
         if (depthManager != null)
         {
             depthManager.OcclusionShadersMode = occlusionMode;
@@ -182,6 +214,7 @@ public class PassthroughTableMaskController : MonoBehaviour
 
     private void Start()
     {
+        InitializeInsideAlpha();
         ResolveCamera();
         ResolvePassthroughLayer();
         ResolveVirtualSceneRoots();
@@ -189,6 +222,15 @@ public class PassthroughTableMaskController : MonoBehaviour
         ApplyDisplayMode(displayMode, false);
         if (autoCreateHUD) EnsureHUD();
         StartCoroutine(InitMRUK());
+    }
+
+    private void InitializeInsideAlpha()
+    {
+        if (_insideAlphaInitialized || maskRenderer == null || maskRenderer.sharedMaterial == null
+            || !maskRenderer.sharedMaterial.HasProperty(InsideAlphaID)) return;
+
+        insideAlpha = maskRenderer.sharedMaterial.GetFloat(InsideAlphaID);
+        _insideAlphaInitialized = true;
     }
 
     private void OnDisable()
@@ -518,7 +560,7 @@ public class PassthroughTableMaskController : MonoBehaviour
     // ===== Update / input =====
 
     // A: 表示モード、右Grip+A: HUD、右Trigger: TABLE選択、X: 再読込、Y: Room Setup、B: Fake Table。
-    // 右Stick: MRUK空間の移動/旋回、右Grip+右Stick上下: 高さ。左Stick+Trigger/Grip: 各側面を拡張/縮小。
+    // 右Stick: MRUK空間の移動/旋回、右Grip+右Stick上下: 高さ。左Stick上下: 内側alpha、左Stick+Trigger/Grip: 各側面を拡張/縮小。
     private void Update()
     {
         if (!useControllerInput)
@@ -544,7 +586,7 @@ public class PassthroughTableMaskController : MonoBehaviour
         _lastRightGripAdjust = OVRInput.Get(OVRInput.Axis1D.PrimaryHandTrigger, OVRInput.Controller.RTouch) > 0.5f;
 
         // A ボタン: PassthroughOnly → TablePassthroughOverVr → VrOnly の順に切替
-        if (OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.RTouch))
+        if (displayModeButton.GetDown())
         {
             if (_lastRightGripAdjust)
             {
@@ -558,17 +600,17 @@ public class PassthroughTableMaskController : MonoBehaviour
         }
 
         // X ボタン: MRUK 手動再ロード
-        if (OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.LTouch))
+        if (reloadMrukButton.GetDown())
             StartCoroutine(ReloadMRUKScene());
 
-        if (OVRInput.GetDown(OVRInput.Button.Two, OVRInput.Controller.LTouch))
+        if (roomSetupButton.GetDown())
             RequestRoomSetupAndReload();
 
-        if (OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger, OVRInput.Controller.RTouch))
+        if (selectTableButton.GetDown())
             SelectAimedTable();
 
         // B ボタン: Fake Table snap (フォールバック)
-        if (OVRInput.GetDown(OVRInput.Button.Two, OVRInput.Controller.RTouch) && referenceCamera != null)
+        if (snapFakeTableButton.GetDown() && referenceCamera != null)
             SnapFakeTableToView();
 
         // Right grip + right stick vertical: height extension.
@@ -588,7 +630,15 @@ public class PassthroughTableMaskController : MonoBehaviour
         _selectedTrimTarget = GetDominantTrimTarget(_lastLeftStickValue, stickDeadzone);
         _lastLeftIndexAdjust = OVRInput.Get(OVRInput.Axis1D.PrimaryIndexTrigger, OVRInput.Controller.LTouch) > 0.5f;
         _lastLeftGripAdjust = OVRInput.Get(OVRInput.Axis1D.PrimaryHandTrigger, OVRInput.Controller.LTouch) > 0.5f;
-        AdjustSelectedTrimTarget(_selectedTrimTarget, _lastLeftIndexAdjust, _lastLeftGripAdjust);
+        if (!_lastLeftIndexAdjust && !_lastLeftGripAdjust)
+        {
+            if (Mathf.Abs(_lastLeftStickValue.y) > stickDeadzone)
+                insideAlpha = Mathf.Clamp01(insideAlpha + _lastLeftStickValue.y * insideAlphaAdjustSpeed * Time.deltaTime);
+        }
+        else
+        {
+            AdjustSelectedTrimTarget(_selectedTrimTarget, _lastLeftIndexAdjust, _lastLeftGripAdjust);
+        }
     }
 
     private static Vector2 GetRightThumbstick()
@@ -995,6 +1045,7 @@ public class PassthroughTableMaskController : MonoBehaviour
         _mpb.SetVector(BoundsMinID, boundsMin);
         _mpb.SetVector(BoundsMaxID, boundsMax);
         _mpb.SetMatrix(W2BLocalID,  worldToBoundsLocal);
+        _mpb.SetFloat(InsideAlphaID, insideAlpha);
         _mpb.SetFloat(DebugMaskModeID, DebugMaskModeValue);
         _mpb.SetFloat(DebugOverlayAlphaID, DebugOverlayAlpha);
         maskRenderer.SetPropertyBlock(_mpb);
@@ -1024,13 +1075,11 @@ public class PassthroughTableMaskController : MonoBehaviour
                          && Time.realtimeSinceStartup >= _resumeDepthEnableTime
                          && displayMode != DisplayMode.VrOnly;
 
-        UpdateHUDVisibility(shouldEnable);
+        UpdateHUDVisibility(!_appPaused && _appHasFocus);
 
         var layer = ResolvePassthroughLayer();
         if (layer == null) return;
 
-        layer.overlayType = OVROverlay.OverlayType.Underlay;
-        layer.compositionDepth = 0;
         layer.textureOpacity = 1f;
 
         if (layer.enabled == shouldEnable) return;
@@ -1053,7 +1102,7 @@ public class PassthroughTableMaskController : MonoBehaviour
         foreach (var root in roots)
         {
             if (root == null) continue;
-            if (root.name == "FAE" || root.name == "Environment" || root.name.StartsWith("FAE_"))
+            if (virtualSceneRootNames != null && System.Array.IndexOf(virtualSceneRootNames, root.name) >= 0)
                 matches.Add(root);
         }
 
@@ -1095,8 +1144,6 @@ public class PassthroughTableMaskController : MonoBehaviour
         var layer = ResolvePassthroughLayer();
         if (layer != null)
         {
-            layer.overlayType = OVROverlay.OverlayType.Underlay;
-            layer.compositionDepth = 0;
             layer.textureOpacity = 1f;
         }
 
@@ -1290,13 +1337,14 @@ public class PassthroughTableMaskController : MonoBehaviour
             $"RaySelect: {_lastTableSelectInfo}  SpaceSetup: {(_spaceSetupInProgress ? "Busy" : "Ready")}\n" +
             $"Axes: Up={upInfo}  {horizontalInfo}\n" +
             $"MaskRange: Up={upwardExtension:F2}m  W-={_widthMinInset:F2} W+={_widthMaxInset:F2}  D-={_depthMinInset:F2} D+={_depthMaxInset:F2}\n" +
+            $"InsideAlpha={insideAlpha:F2}\n" +
             $"ShaderDebug: {(DebugMaskModeValue > 0.5f ? "ON" : "OFF")} mode={DebugMaskModeValue:F1}\n" +
             $"Cam: ({camPos.x:F2},{camPos.y:F2},{camPos.z:F2})  fwd=({camFwd.x:F2},{camFwd.y:F2},{camFwd.z:F2})\n" +
             $"PlayerRoot: {playerInfo}\n" +
             $"TrackingSpaceOffset: {offsetInfo}  MaskMirror={(mirrorMrukOffsetToMask ? "ON" : "OFF")}\n" +
             $"Input: {aInd} R-stick:{stickInd} {rightMode}  L-select:{leftStickInd} {trimMode}  R={rConnected} L={lConnected}\n" +
             "A=display mode  R-stick Y=MRUK offset move  R-stick X=MRUK offset turn  R-grip+A=debug HUD  R-grip+R-stick Y=height\n" +
-            "L-stick selects W-/W+/D-/D+  L-index=grow  L-grip=shrink\n" +
+            "L-stick Y=inside alpha  L-stick+index/grip selects W-/W+/D-/D+ and grows/shrinks\n" +
             "Y=room setup  X=MRUK reload  B=snap fake" +
             err;
     }
