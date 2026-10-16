@@ -21,4 +21,4 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Files derived from the Meta Passthrough Camera API samples are subject to the
-terms in Assets/PassthroughCameraApiSamples/LICENSE.txt.
+terms in Assets/ChromaKeyOverlay/PassthroughCameraApiSamples/LICENSE.txt.

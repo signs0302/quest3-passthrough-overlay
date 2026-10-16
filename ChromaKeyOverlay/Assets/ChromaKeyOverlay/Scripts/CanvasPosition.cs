@@ -41,6 +41,22 @@ namespace PassthroughCameraSamples.CameraToWorld
 
         private void Awake()
         {
+            if (!m_centerEyeAnchor || !m_locomotionRoot)
+            {
+                var rig = FindAnyObjectByType<OVRCameraRig>();
+                if (!rig)
+                {
+                    Debug.LogError("[CanvasPosition] OVRCameraRig がシーンに必要です。");
+                    enabled = false;
+                    return;
+                }
+
+                if (!m_centerEyeAnchor)
+                    m_centerEyeAnchor = rig.centerEyeAnchor.gameObject;
+                if (!m_locomotionRoot)
+                    m_locomotionRoot = rig.transform;
+            }
+
             OVRManager.display.RecenteredPose += RecenterCallBack;
             CaptureInitialLocomotionPose();
         }

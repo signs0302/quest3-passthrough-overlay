@@ -4,14 +4,13 @@
 
 The following files are redistributed under the Meta MIT License reproduced below.
 
-- `ChromaKeyMethod/Assets/PassthroughCameraApiSamples/LICENSE.txt`
-- `ChromaKeyMethod/Assets/PassthroughCameraApiSamples/PassthroughCamera/Prefabs/WebCamTextureManagerPrefab.prefab`
-- `ChromaKeyMethod/Assets/PassthroughCameraApiSamples/PassthroughCamera/Scripts/PassthroughCameraPermissions.cs`
-- `ChromaKeyMethod/Assets/PassthroughCameraApiSamples/PassthroughCamera/Scripts/PassthroughCameraDebugger.cs`
-- `ChromaKeyMethod/Assets/PassthroughCameraApiSamples/CameraToWorld/Scripts/CameraToWorldCameraCanvas.cs`
-- `ChromaKeyMethod/Assets/PassthroughCameraApiSamples/CameraToWorld/Scripts/CameraToWorldRayRenderer.cs`
-- `ChromaKeyMethod/Assets/PassthroughCameraApiSamples/CameraToWorld/Materials/CameraToWorldRed.mat`
-- `ChromaKeyMethod/Assets/_Project/Scripts/CanvasPosition.cs` (modified derivative of a Meta sample)
+- `ChromaKeyOverlay/Assets/ChromaKeyOverlay/PassthroughCameraApiSamples/LICENSE.txt`
+- `ChromaKeyOverlay/Assets/ChromaKeyOverlay/PassthroughCameraApiSamples/PassthroughCamera/Prefabs/WebCamTextureManagerPrefab.prefab`
+- `ChromaKeyOverlay/Assets/ChromaKeyOverlay/PassthroughCameraApiSamples/PassthroughCamera/Scripts/PassthroughCameraPermissions.cs`
+- `ChromaKeyOverlay/Assets/ChromaKeyOverlay/PassthroughCameraApiSamples/PassthroughCamera/Scripts/PassthroughCameraDebugger.cs`
+- `ChromaKeyOverlay/Assets/ChromaKeyOverlay/PassthroughCameraApiSamples/CameraToWorld/Scripts/CameraToWorldCameraCanvas.cs`
+- `ChromaKeyOverlay/Assets/ChromaKeyOverlay/PassthroughCameraApiSamples/CameraToWorld/Scripts/CameraToWorldRayRenderer.cs`
+- `ChromaKeyOverlay/Assets/ChromaKeyOverlay/Scripts/CanvasPosition.cs` (modified derivative of a Meta sample)
 
 ## Meta MIT License
 

@@ -15,7 +15,7 @@ using UnityEngine.UI;
 /// Mode 3 InvChroma: インバースクロマキー（指定色のみ表示）
 /// Mode 4 HandOnly : 左右の手ボーンから作ったマスク領域のみ表示
 /// 左眼用の PassthroughCameraAccess、RawImage、Canvas、右コントローラを Inspector で割り当てて使う。
-/// Hidden シェーダを Shader.Find するため、配布先では Hidden/CK/CropChromaKey を Always Included Shaders に登録する。
+/// Hidden シェーダは prefab から参照済み。独自構成で Shader.Find に頼る場合のみ Always Included Shaders に登録する。
 /// </summary>
 public class CropChromaKeyController : MonoBehaviour
 {
@@ -29,6 +29,18 @@ public class CropChromaKeyController : MonoBehaviour
         public float satRange;
         public float valRange;
         public int   downsample;
+    }
+
+    [System.Serializable]
+    private struct ControllerButton
+    {
+        public OVRInput.Controller controller;
+        public OVRInput.Button button;
+
+        public bool GetDown()
+        {
+            return OVRInput.GetDown(button, controller);
+        }
     }
 
     // カメラごとに独立させるGPU/CPUリソース一式。
@@ -73,6 +85,7 @@ public class CropChromaKeyController : MonoBehaviour
     [SerializeField] private Transform            rightController;
     [SerializeField] private Canvas               targetCanvas;
     [SerializeField] private Transform            locomotionRoot;
+    [SerializeField] private Shader               cropShader;
 
     [Header("Stereo")]
     [SerializeField] private bool stereoCameras = true;
@@ -99,6 +112,13 @@ public class CropChromaKeyController : MonoBehaviour
     [SerializeField] private bool renderCanvasInFrontOfScene = true;
     [SerializeField] private bool useRightGripAndStickForMinBlobPixels = true;
 
+    [Header("Controller Input")]
+    [SerializeField] private ControllerButton toggleHudButton = new ControllerButton { controller = OVRInput.Controller.RTouch, button = OVRInput.Button.One };
+    [SerializeField] private ControllerButton nextPresetButton = new ControllerButton { controller = OVRInput.Controller.RTouch, button = OVRInput.Button.Two };
+    [SerializeField] private ControllerButton toggleDefaultImageButton = new ControllerButton { controller = OVRInput.Controller.LTouch, button = OVRInput.Button.One };
+    [SerializeField] private ControllerButton nextDisplayModeButton = new ControllerButton { controller = OVRInput.Controller.LTouch, button = OVRInput.Button.Two };
+    [SerializeField] private ControllerButton pickKeyColorButton = new ControllerButton { controller = OVRInput.Controller.RTouch, button = OVRInput.Button.PrimaryIndexTrigger };
+
     [Header("Slots")]
     [SerializeField] private int    activeSlotIndex = 1;
     [SerializeField] private Slot[] slots = new Slot[5]
@@ -110,7 +130,6 @@ public class CropChromaKeyController : MonoBehaviour
         new Slot { hueRange = 0.14f, satRange = 0.65f, valRange = 0.65f, downsample = 4 },
     };
 
-    private Shader cropShader;
     private Material cropMat;
     private CameraPipeline leftPipeline;
     private CameraPipeline rightPipeline;
@@ -130,6 +149,46 @@ public class CropChromaKeyController : MonoBehaviour
 
     private void Start()
     {
+        if (!rightController || !locomotionRoot)
+        {
+            var rig = FindAnyObjectByType<OVRCameraRig>();
+            if (!rig)
+            {
+                Debug.LogError("[CropChromaKeyController] OVRCameraRig がシーンに必要です。");
+                enabled = false;
+                return;
+            }
+
+            if (!rightController)
+                rightController = rig.rightHandAnchor;
+            if (!locomotionRoot)
+                locomotionRoot = rig.transform;
+        }
+
+        if (!leftHandSkeleton || !rightHandSkeleton)
+        {
+            foreach (var skeleton in FindObjectsByType<OVRSkeleton>(FindObjectsInactive.Include,
+                                                                    FindObjectsSortMode.None))
+            {
+                var skeletonType = skeleton.GetSkeletonType();
+                if (!leftHandSkeleton &&
+                    (skeletonType == OVRSkeleton.SkeletonType.HandLeft ||
+                     skeletonType == OVRSkeleton.SkeletonType.XRHandLeft))
+                {
+                    leftHandSkeleton = skeleton;
+                }
+                else if (!rightHandSkeleton &&
+                         (skeletonType == OVRSkeleton.SkeletonType.HandRight ||
+                          skeletonType == OVRSkeleton.SkeletonType.XRHandRight))
+                {
+                    rightHandSkeleton = skeleton;
+                }
+
+                if (leftHandSkeleton && rightHandSkeleton)
+                    break;
+            }
+        }
+
         if (!camAccess || !targetRawImage || !rightController || !targetCanvas)
         {
             Debug.LogError("[CropChromaKeyController] Missing inspector references.");
@@ -149,7 +208,8 @@ public class CropChromaKeyController : MonoBehaviour
         targetRawImage.raycastTarget = true;
         showDefaultImage = true;
 
-        cropShader = Shader.Find("Hidden/CK/CropChromaKey");
+        if (!cropShader)
+            cropShader = Shader.Find("Hidden/CK/CropChromaKey");
         if (!cropShader)
         {
             Debug.LogError("[CropChromaKeyController] Shader 'Hidden/CK/CropChromaKey' not found.");
@@ -291,7 +351,8 @@ public class CropChromaKeyController : MonoBehaviour
 
     private bool TryHideHandMesh(OVRSkeleton skeleton)
     {
-        if (skeleton == null) return true;
+        // Hand Tracking Building Block がないシーンでは、非表示処理は完了扱いにする。
+        if (!skeleton) return true;
         // OVRMeshRenderer が毎フレーム SkinnedMeshRenderer を再 enable するため、
         // OVRMeshRenderer 自体を無効化する
         var mr = skeleton.GetComponent<OVRMeshRenderer>();
@@ -334,11 +395,11 @@ public class CropChromaKeyController : MonoBehaviour
     private void HandleInput()
     {
         // Right B: 次のスロット
-        if (OVRInput.GetDown(OVRInput.Button.Two, OVRInput.Controller.RTouch))
+        if (nextPresetButton.GetDown())
             ApplySlot((activeSlotIndex + 1) % slots.Length);
 
         // Right A: HUD（ステータス文字とキーカラープレビュー）の表示切替
-        if (OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.RTouch))
+        if (toggleHudButton.GetDown())
         {
             hudVisible = !hudVisible;
             if (statusText)      statusText.gameObject.SetActive(hudVisible);
@@ -347,21 +408,21 @@ public class CropChromaKeyController : MonoBehaviour
         }
 
         // Left X: Default/Crop切替
-        if (OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.LTouch))
+        if (toggleDefaultImageButton.GetDown())
         {
             showDefaultImage = !showDefaultImage;
             RefreshUI(true);
         }
 
         // Left Y: クロップモード切替
-        if (OVRInput.GetDown(OVRInput.Button.Two, OVRInput.Controller.LTouch))
+        if (nextDisplayModeButton.GetDown())
         {
             cropMethod = (cropMethod + 1) % ModeNames.Length;
             RefreshUI(true);
         }
 
         // Right Trigger: キーカラーピック
-        if (OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger, OVRInput.Controller.RTouch))
+        if (pickKeyColorButton.GetDown())
             TryPickKeyColor();
 
         // Right Stick: minBlobPixels調整（Mode 0/1のみ）
@@ -551,7 +612,8 @@ public class CropChromaKeyController : MonoBehaviour
         var dbg = new System.Text.StringBuilder();
         foreach (var (skel, label) in skelPairs)
         {
-            if (skel == null) { dbg.Append($"{label}:null "); continue; }
+            // Skeleton がない場合も空マスクのまま処理を継続し、HandOnly を安全に表示する。
+            if (!skel) { dbg.Append($"{label}:なし "); continue; }
             bool init  = skel.IsInitialized;
             bool valid = skel.IsDataValid;
             int  cnt   = skel.Bones != null ? skel.Bones.Count : 0;
@@ -918,6 +980,9 @@ public class CropChromaKeyController : MonoBehaviour
                                   : "Not playing";
             string leftHandStatus = leftPipeline != null ? leftPipeline.handDebugStr : "";
             string rightHandStatus = rightPipeline != null ? rightPipeline.handDebugStr : "";
+            string handTrackingStatus = !leftHandSkeleton && !rightHandSkeleton
+                ? "hand tracking なし\n"
+                : (!leftHandSkeleton || !rightHandSkeleton ? "hand tracking 一部のみ\n" : "");
             string leftCamStatus = leftPipeline != null && leftPipeline.camDebugStr.Length > 0
                 ? leftPipeline.camDebugStr
                 : "Starting";
@@ -929,6 +994,7 @@ public class CropChromaKeyController : MonoBehaviour
                 $"Stereo: {(stereoActive ? "On" : "Off")}  RightCamera: {(rightPlaying ? "Playing" : "Not playing")}\n" +
                 $"HSV: {hueRange:F3}/{satRange:F3}/{valRange:F3}  DS: {downsample}\n" +
                 $"Key RGB: {selectedKeyColor.r:F2},{selectedKeyColor.g:F2},{selectedKeyColor.b:F2}\n" +
+                handTrackingStatus +
                 $"Hand LCam: {leftHandStatus}\n" +
                 $"Hand RCam: {rightHandStatus}\n" +
                 $"Cam L: {leftCamStatus}\n" +
