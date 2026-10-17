@@ -1,5 +1,7 @@
 # 深度マスク方式（Depth Mask Overlay）
 
+English: [README.en.md](README.en.md)
+
 ## 1. 概要
 
 Room Setup で登録した机を Meta MR Utility Kit（MRUK）で読み取り、Environment Depth API の深度を使って、机の上部だけをパススルーとして表示する Unity／Meta Quest 3 向け実装です。机の直方体領域に含まれる実空間の画素を深度から判定し、その領域を VR 表示の中に見せます。

@@ -1,5 +1,7 @@
 # クロマキー方式（Chroma Key Overlay）
 
+English: [README.en.md](README.en.md)
+
 ## 1. 概要
 
 Passthrough Camera API で取得した Meta Quest 3 のカメラ画像から緑布を検出し、緑布より手前にある食器や手を仮想空間へ表示する Unity 実装です。緑領域の最大ブロブ、下方向への領域拡張、クロマキー、手 Skeleton から生成したマスクを組み合わせます。

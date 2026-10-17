@@ -1,5 +1,7 @@
 # Quest 3 パススルー表示方式
 
+English: [README.en.md](README.en.md)
+
 Meta Quest 3 単体で、食品を含む机上の物体（キーボードや工具など）を VR 空間に表示するための Unity 実装です。
 
 ## 方式の比較
@@ -41,14 +43,3 @@ Meta Quest 3 単体で、食品を含む机上の物体（キーボードや工�
 - Author: signs
 - Email: kizashi@cyber.t.u-tokyo.ac.jp
 - X: [@signs0302](https://x.com/signs0302)
-
-## English
-
-This repository provides two Unity methods for showing real tabletop objects in VR on Meta Quest 3.
-The Chroma Key Method extracts objects and hands using a green cloth and Passthrough Camera API images.
-It supports both the Built-in Render Pipeline and URP.
-The Depth Mask Method uses an MRUK table and Environment Depth to reveal the area above the table.
-It supports both URP and the Built-in Render Pipeline.
-The methods can display food, keyboards, tools, and other tabletop objects.
-Original work is MIT-licensed; Meta-derived files retain Meta's MIT License.
-Download both Unity packages from [GitHub Releases](https://github.com/signs0302/quest3-passthrough-overlay/releases).
