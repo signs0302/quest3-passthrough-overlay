@@ -130,10 +130,10 @@ Meta XR Project Setup Tool を開き、Android／Quest 向けの Required 項目
 
 1. 初回起動時はヘッドセットをインターネットに接続しておきます。アプリの検証が通らないと部屋情報を取得できません。
 2. 許可ダイアログはすべて許可します。
-3. 起動直後は `PassthroughOnly` です。約 3 秒で部屋情報が読み込まれます。
-4. 右グリップ + A で HUD を出し、`DevResult` が `Success`、TABLE が 1 以上であることを確認します。失敗時は X で再読み込み、机が未登録なら Y で Space Setup を開きます。
+3. 起動直後は `TablePassthroughOverVr` で VR の環境が表示されます。約 3 秒で部屋情報が読み込まれ、机の上にパススルーの穴が開きます。
+4. 右グリップ + A で HUD を出し、`DevResult` が `Success`、TABLE が 1 以上であることを確認します。失敗時は左グリップ + X で再読み込み、机が未登録なら左グリップ + Y で Room Setup を開きます。
 5. 机が複数あるときは、右コントローラのレイを向けて右人差し指トリガーで選びます。
-6. A で `TablePassthroughOverVr` に切り替えます。机の上だけがパススルーになります。
+6. A で `VrOnly`／`PassthroughOnly` に切り替え、表示を見比べられます。
 
 シーンのルートにある `Environment` は仮想環境として扱われ、`TablePassthroughOverVr` と `VrOnly` で表示、`PassthroughOnly` で非表示になります。自分の仮想環境はこの名前のルートの下に置きます。判定する名前は `PassthroughTableMaskController` の `Virtual Scene Root Names` で変えられます。
 
@@ -149,25 +149,31 @@ Meta XR Project Setup Tool を開き、Android／Quest 向けの Required 項目
 
 | 入力 | 動作 |
 |---|---|
-| A | `PassthroughOnly` → `TablePassthroughOverVr` → `VrOnly` の順に表示モードを切り替える |
+| A | `TablePassthroughOverVr` → `VrOnly` → `PassthroughOnly` の順に表示モードを切り替える（起動時は `TablePassthroughOverVr`） |
 | 右グリップ + A | デバッグ HUD を表示／非表示にする |
 | 右人差し指トリガー | 選択レイが当たっている TABLE を使用対象にする |
-| X | MRUK の部屋情報を端末から再読み込みする |
-| Y | Room Setup を開き、完了後に部屋情報を再読み込みする |
-| 右スティック上下（右グリップなし） | `MRUK.TrackingSpaceOffset` を視線の水平前後へ移動する |
-| 右スティック左右（右グリップなし） | `MRUK.TrackingSpaceOffset` を自分の周りにヨー回転する |
-| 右グリップ + 右スティック上下 | 机から上へ見せる範囲を 0～2 m で調整する |
-| 左人差し指トリガーまたは左グリップ + 左スティック左／右／下／上 | 調整する側面 `W-`／`W+`／`D-`／`D+` を選び、トリガーで外へ広げ、グリップで内へ縮める |
-| 左スティック上下（左トリガー／グリップなし） | 机の穴に残す VR の割合（`Inside Alpha`）を 0～1 で調整する。0 でパススルーのみ、1 で VR のみ |
-| B | MRUK の机が無いときに使う Fake Table を視線前方に置く。MRUK の机があるときは使われない |
+| B | 選択レイを表示／非表示にする |
+| 右スティック上下 | `MRUK.TrackingSpaceOffset` を視線の水平前後へ移動する |
+| 右スティック左右 | `MRUK.TrackingSpaceOffset` を自分の周りにヨー回転する |
+| Y（押している間） | 机から上へ見せる範囲を広げる（0～2 m） |
+| X（押している間） | 机から上へ見せる範囲を狭める |
+| 左グリップ + X | MRUK の部屋情報を端末から再読み込みする |
+| 左グリップ + Y | Room Setup を開き、完了後に部屋情報を再読み込みする |
+| 左 X + Y + 人差し指トリガー + グリップ（1 秒長押し） | Inside Alpha、机から上へ見せる範囲、側面トリムを初期値に戻し、保存値を消す |
+| 左人差し指トリガーまたは左グリップ + 左スティック | 自分から見た向き（左／右／手前／奥）の側面を選び、トリガーで外へ広げ、グリップで内へ縮める |
+| 左スティック上下（左トリガー／グリップなし） | 机の穴に残す VR の割合（`Inside Alpha`）を 0～1 で調整する。上でパススルー側（0）、下で VR 側（1）へ動く |
 
-机の穴に残す VR の割合の初期値は `Assets/DepthMaskOverlay/Materials/PassthroughTableMaskMat.mat` の `Inside Alpha (table)` で設定します。机の外の VR の不透明度は同じマテリアルの `Outside Alpha (VR)` で設定します。通常は 1 のままにします。
+`Inside Alpha`、机から上へ見せる範囲、側面トリムの調整値はヘッドセット内に自動保存され、次回起動時に復元されます。保存を止めるには `PassthroughTableMaskController` の Inspector で `Persist Adjustments` を無効にします。保存値を消すには左 X + Y + 人差し指トリガー + グリップを 1 秒長押しするか、同コンポーネントの右クリックメニュー `Clear Saved Adjustments` を使うか、アプリをアンインストールします。
+
+保存値が無いとき、机の穴に残す VR の割合の初期値は `Assets/DepthMaskOverlay/Materials/PassthroughTableMaskMat.mat` の `Inside Alpha (table)` で設定します。机の外の VR の不透明度は同じマテリアルの `Outside Alpha (VR)` で設定します。通常は 1 のままにします。
 
 ボタン割り当ては `PassthroughTableMaskController` の Inspector の `Controller Input` で変更できます。
 
 机のアンカーの位置をワイヤーフレームで確認したいときは、`Player/AnchorPrefabSpawner_Wireframe` の `Spawn On Start` を `Current Room Only` にします。ワイヤーフレームは右スティックの移動には追従しません。通常は `None` のままにします。
 
-介助者の手や物を机の奥側まで見せたい場合は、HUD の `D-`／`D+` とレイ表示を見ながら、左人差し指トリガーを握ったまま左スティックで奥側に対応する側面を選び、外へ広げます。部屋と VR 空間の位置がずれる場合は、右スティックで `TrackingSpaceOffset` を調整します。MRUK World Lock と競合するため、`OVRCameraRig` やその `trackingSpace` を直接動かさないでください。
+MRUK の机が無い環境で動作を確かめたいときは、`PassthroughTableMaskController` の Inspector で `Enable Fake Table` を有効にし、右グリップ + B で仮の机を視線前方に置きます。
+
+介助者の手や物を机の奥側まで見せたい場合は、HUD の側面名とレイ表示を見ながら、左人差し指トリガーを握ったまま左スティックで奥側の側面を選び、外へ広げます。部屋と VR 空間の位置がずれる場合は、右スティックで `TrackingSpaceOffset` を調整します。MRUK World Lock と競合するため、`OVRCameraRig` やその `trackingSpace` を直接動かさないでください。
 
 ## 6. プライバシー
 

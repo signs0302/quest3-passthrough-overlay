@@ -150,7 +150,7 @@ MonoBehaviour:
   passthroughLayer: {fileID: 0}
   referenceCamera: {fileID: 0}
   anchorSpawner: {fileID: 1021495917832638805}
-  displayMode: 0
+  displayMode: 1
   maskEnabled: 0
   upwardExtension: 0.5
   occlusionMode: 1

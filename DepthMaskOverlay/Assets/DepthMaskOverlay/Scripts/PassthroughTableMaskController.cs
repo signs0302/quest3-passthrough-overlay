@@ -35,6 +35,11 @@ public class PassthroughTableMaskController : MonoBehaviour
         {
             return OVRInput.GetDown(button, controller);
         }
+
+        public bool Get()
+        {
+            return OVRInput.Get(button, controller);
+        }
     }
 
     [Header("References")]
@@ -46,9 +51,14 @@ public class PassthroughTableMaskController : MonoBehaviour
     [SerializeField] private AnchorPrefabSpawner anchorSpawner;
 
     [Header("Mask Parameters")]
-    [SerializeField] private DisplayMode displayMode = DisplayMode.PassthroughOnly;
+    [SerializeField] private DisplayMode displayMode = DisplayMode.TablePassthroughOverVr;
     [SerializeField] private bool maskEnabled = false;
     [SerializeField, Range(0f, 2f)] private float upwardExtension = 0.5f;
+
+    [Header("Persistence")]
+    [SerializeField] private bool persistAdjustments = true;
+    [SerializeField] private string persistenceKeyPrefix = "DepthMaskOverlay.";
+    [SerializeField] private float resetHoldSeconds = 1.0f;
 
     [Header("Occlusion Mode")]
     [SerializeField] private OcclusionShadersMode occlusionMode = OcclusionShadersMode.HardOcclusion;
@@ -58,7 +68,8 @@ public class PassthroughTableMaskController : MonoBehaviour
     [Tooltip("シーンのルートでこの名前を持つオブジェクトを仮想環境として扱い、表示モードに応じて表示／非表示を切り替える。")]
     [SerializeField] private string[] virtualSceneRootNames = { "Environment" };
 
-    [Header("Debug Fake Table (fallback)")]
+    [Header("Debug")]
+    [SerializeField] private bool enableFakeTable = false;
     [Tooltip("セットすると Room Setup なしでこの Transform を机として扱う")]
     [SerializeField] private Transform debugFakeTable;
     [SerializeField] private Vector3 debugFakeTableSize = new Vector3(1.2f, 0.05f, 0.6f);
@@ -68,10 +79,13 @@ public class PassthroughTableMaskController : MonoBehaviour
     [Header("Controller Input")]
     [SerializeField] private bool useControllerInput = true;
     [SerializeField] private ControllerButton displayModeButton = new ControllerButton { controller = OVRInput.Controller.RTouch, button = OVRInput.Button.One };
+    [SerializeField] private ControllerButton upwardIncreaseButton = new ControllerButton { controller = OVRInput.Controller.LTouch, button = OVRInput.Button.Two };
+    [SerializeField] private ControllerButton upwardDecreaseButton = new ControllerButton { controller = OVRInput.Controller.LTouch, button = OVRInput.Button.One };
     [SerializeField] private ControllerButton reloadMrukButton = new ControllerButton { controller = OVRInput.Controller.LTouch, button = OVRInput.Button.One };
     [SerializeField] private ControllerButton roomSetupButton = new ControllerButton { controller = OVRInput.Controller.LTouch, button = OVRInput.Button.Two };
     [SerializeField] private ControllerButton selectTableButton = new ControllerButton { controller = OVRInput.Controller.RTouch, button = OVRInput.Button.PrimaryIndexTrigger };
     [SerializeField] private ControllerButton snapFakeTableButton = new ControllerButton { controller = OVRInput.Controller.RTouch, button = OVRInput.Button.Two };
+    [SerializeField] private ControllerButton toggleSelectionRayButton = new ControllerButton { controller = OVRInput.Controller.RTouch, button = OVRInput.Button.Two };
     [SerializeField] private float upwardAdjustSpeed = 0.3f;
     [Tooltip("机の内側に書く alpha。0 でパススルーのみ、1 で VR のみ")]
     [SerializeField, Range(0f, 1f)] private float insideAlpha = 0f;
@@ -110,6 +124,7 @@ public class PassthroughTableMaskController : MonoBehaviour
     private const float DebugOverlayAlpha = 0.85f;
     private const float HorizontalInsetAdjustSpeed = 0.25f;
     private const float MaxHorizontalOutset = 1.0f;
+    private const float AdjustmentSaveDelay = 1.0f;
 
     private static readonly int BoundsMinID = Shader.PropertyToID("_BoundsMin");
     private static readonly int BoundsMaxID = Shader.PropertyToID("_BoundsMax");
@@ -164,8 +179,16 @@ public class PassthroughTableMaskController : MonoBehaviour
     private float _widthMaxInset;
     private float _depthMinInset;
     private float _depthMaxInset;
+    private float _defaultInsideAlpha;
+    private float _defaultUpwardExtension;
+    private float _defaultWidthMinInset;
+    private float _defaultWidthMaxInset;
+    private float _defaultDepthMinInset;
+    private float _defaultDepthMaxInset;
     private Vector3 _lastBoundsCenter;
     private Vector3 _lastBoundsSize;
+    private readonly Vector3[] _sideOutwardNormals = new Vector3[5];
+    private bool _sideNormalsValid;
 
     // Input visualization
     private float _lastAPressTime = -10f;
@@ -176,6 +199,11 @@ public class PassthroughTableMaskController : MonoBehaviour
     private bool _lastLeftGripAdjust;
     private int _selectedTrimTarget;
     private bool _insideAlphaInitialized;
+    private bool _adjustmentsDirty;
+    private float _lastAdjustmentChangeTime;
+    private float _resetHoldStartTime = -1f;
+    private bool _resetHoldTriggered;
+    private float _lastResetTime = -10f;
 
     // ===== Unity lifecycle =====
 
@@ -215,6 +243,8 @@ public class PassthroughTableMaskController : MonoBehaviour
     private void Start()
     {
         InitializeInsideAlpha();
+        CaptureDefaultAdjustments();
+        LoadAdjustments();
         ResolveCamera();
         ResolvePassthroughLayer();
         ResolveVirtualSceneRoots();
@@ -233,8 +263,131 @@ public class PassthroughTableMaskController : MonoBehaviour
         _insideAlphaInitialized = true;
     }
 
+    private void CaptureDefaultAdjustments()
+    {
+        _defaultInsideAlpha = insideAlpha;
+        _defaultUpwardExtension = upwardExtension;
+        _defaultWidthMinInset = _widthMinInset;
+        _defaultWidthMaxInset = _widthMaxInset;
+        _defaultDepthMinInset = _depthMinInset;
+        _defaultDepthMaxInset = _depthMaxInset;
+    }
+
+    private string InsideAlphaPreferenceKey => persistenceKeyPrefix + "InsideAlpha";
+    private string UpwardExtensionPreferenceKey => persistenceKeyPrefix + "UpwardExtension";
+    private string WidthMinInsetPreferenceKey => persistenceKeyPrefix + "WidthMinInset";
+    private string WidthMaxInsetPreferenceKey => persistenceKeyPrefix + "WidthMaxInset";
+    private string DepthMinInsetPreferenceKey => persistenceKeyPrefix + "DepthMinInset";
+    private string DepthMaxInsetPreferenceKey => persistenceKeyPrefix + "DepthMaxInset";
+
+    private void LoadAdjustments()
+    {
+        if (!persistAdjustments) return;
+
+        bool loadedAny = false;
+        if (PlayerPrefs.HasKey(InsideAlphaPreferenceKey))
+        {
+            insideAlpha = Mathf.Clamp01(PlayerPrefs.GetFloat(InsideAlphaPreferenceKey));
+            loadedAny = true;
+        }
+        if (PlayerPrefs.HasKey(UpwardExtensionPreferenceKey))
+        {
+            upwardExtension = Mathf.Clamp(PlayerPrefs.GetFloat(UpwardExtensionPreferenceKey), 0f, 2f);
+            loadedAny = true;
+        }
+        if (PlayerPrefs.HasKey(WidthMinInsetPreferenceKey))
+        {
+            _widthMinInset = ClampStoredSideInset(PlayerPrefs.GetFloat(WidthMinInsetPreferenceKey));
+            loadedAny = true;
+        }
+        if (PlayerPrefs.HasKey(WidthMaxInsetPreferenceKey))
+        {
+            _widthMaxInset = ClampStoredSideInset(PlayerPrefs.GetFloat(WidthMaxInsetPreferenceKey));
+            loadedAny = true;
+        }
+        if (PlayerPrefs.HasKey(DepthMinInsetPreferenceKey))
+        {
+            _depthMinInset = ClampStoredSideInset(PlayerPrefs.GetFloat(DepthMinInsetPreferenceKey));
+            loadedAny = true;
+        }
+        if (PlayerPrefs.HasKey(DepthMaxInsetPreferenceKey))
+        {
+            _depthMaxInset = ClampStoredSideInset(PlayerPrefs.GetFloat(DepthMaxInsetPreferenceKey));
+            loadedAny = true;
+        }
+
+        if (loadedAny)
+        {
+            Debug.Log($"[PTMC] Loaded adjustments: InsideAlpha={insideAlpha:F3}, UpwardExtension={upwardExtension:F3}, " +
+                      $"WidthMinInset={_widthMinInset:F3}, WidthMaxInset={_widthMaxInset:F3}, " +
+                      $"DepthMinInset={_depthMinInset:F3}, DepthMaxInset={_depthMaxInset:F3}");
+        }
+    }
+
+    private void MarkAdjustmentsDirty()
+    {
+        if (!persistAdjustments) return;
+        _adjustmentsDirty = true;
+        _lastAdjustmentChangeTime = Time.realtimeSinceStartup;
+    }
+
+    private void TrySaveAdjustments()
+    {
+        if (_adjustmentsDirty && Time.realtimeSinceStartup - _lastAdjustmentChangeTime >= AdjustmentSaveDelay)
+            SaveAdjustments();
+    }
+
+    private void SaveAdjustments()
+    {
+        if (!_adjustmentsDirty) return;
+        if (!persistAdjustments)
+        {
+            _adjustmentsDirty = false;
+            return;
+        }
+
+        PlayerPrefs.SetFloat(InsideAlphaPreferenceKey, insideAlpha);
+        PlayerPrefs.SetFloat(UpwardExtensionPreferenceKey, upwardExtension);
+        PlayerPrefs.SetFloat(WidthMinInsetPreferenceKey, _widthMinInset);
+        PlayerPrefs.SetFloat(WidthMaxInsetPreferenceKey, _widthMaxInset);
+        PlayerPrefs.SetFloat(DepthMinInsetPreferenceKey, _depthMinInset);
+        PlayerPrefs.SetFloat(DepthMaxInsetPreferenceKey, _depthMaxInset);
+        PlayerPrefs.Save();
+        _adjustmentsDirty = false;
+        Debug.Log("[PTMC] Saved adjustments");
+    }
+
+    [ContextMenu("Clear Saved Adjustments")]
+    public void ClearSavedAdjustments()
+    {
+        PlayerPrefs.DeleteKey(InsideAlphaPreferenceKey);
+        PlayerPrefs.DeleteKey(UpwardExtensionPreferenceKey);
+        PlayerPrefs.DeleteKey(WidthMinInsetPreferenceKey);
+        PlayerPrefs.DeleteKey(WidthMaxInsetPreferenceKey);
+        PlayerPrefs.DeleteKey(DepthMinInsetPreferenceKey);
+        PlayerPrefs.DeleteKey(DepthMaxInsetPreferenceKey);
+        PlayerPrefs.Save();
+        _adjustmentsDirty = false;
+    }
+
+    private void ResetAdjustments()
+    {
+        insideAlpha = _defaultInsideAlpha;
+        upwardExtension = _defaultUpwardExtension;
+        _widthMinInset = _defaultWidthMinInset;
+        _widthMaxInset = _defaultWidthMaxInset;
+        _depthMinInset = _defaultDepthMinInset;
+        _depthMaxInset = _defaultDepthMaxInset;
+        ClearSavedAdjustments();
+        _adjustmentsDirty = false;
+        _lastResetTime = Time.realtimeSinceStartup;
+        Debug.Log("[PTMC] Adjustments reset to defaults");
+    }
+
     private void OnDisable()
     {
+        SaveAdjustments();
+
         if (_mrukSubscribed && MRUK.Instance != null)
         {
             MRUK.Instance.SceneLoadedEvent.RemoveListener(OnSceneLoaded);
@@ -253,6 +406,7 @@ public class PassthroughTableMaskController : MonoBehaviour
 
         if (pauseStatus)
         {
+            SaveAdjustments();
             if (maskRenderer != null) maskRenderer.enabled = false;
             if (depthManager != null) depthManager.enabled = false;
             if (passthroughLayer != null) passthroughLayer.enabled = false;
@@ -272,6 +426,7 @@ public class PassthroughTableMaskController : MonoBehaviour
 
         if (!hasFocus)
         {
+            SaveAdjustments();
             if (maskRenderer != null) maskRenderer.enabled = false;
             if (depthManager != null) depthManager.enabled = false;
             if (passthroughLayer != null) passthroughLayer.enabled = false;
@@ -281,6 +436,11 @@ public class PassthroughTableMaskController : MonoBehaviour
         {
             _resumeDepthEnableTime = Time.realtimeSinceStartup + 1.0f;
         }
+    }
+
+    private void OnApplicationQuit()
+    {
+        SaveAdjustments();
     }
 
     private Camera ResolveCamera()
@@ -518,6 +678,7 @@ public class PassthroughTableMaskController : MonoBehaviour
         {
             _table = null;
         }
+        _sideNormalsValid = false;
 
         // 可視化は AnchorPrefabSpawner（公式）が担当。ここでは色のみ更新。
         RecolorSelected();
@@ -528,6 +689,7 @@ public class PassthroughTableMaskController : MonoBehaviour
         if (_allTables.Count == 0) return;
         _selectedTableIndex = (_selectedTableIndex + delta + _allTables.Count) % _allTables.Count;
         _table = _allTables[_selectedTableIndex];
+        _sideNormalsValid = false;
         RecolorSelected();
     }
 
@@ -559,17 +721,22 @@ public class PassthroughTableMaskController : MonoBehaviour
 
     // ===== Update / input =====
 
-    // A: 表示モード、右Grip+A: HUD、右Trigger: TABLE選択、X: 再読込、Y: Room Setup、B: Fake Table。
-    // 右Stick: MRUK空間の移動/旋回、右Grip+右Stick上下: 高さ。左Stick上下: 内側alpha、左Stick+Trigger/Grip: 各側面を拡張/縮小。
+    // A: 表示モード、右Grip+A: HUD、右Trigger: TABLE選択、B: 選択レイ表示切替。右Stick: MRUK空間の移動/旋回。
+    // Y/X 長押し: 高さを広げる/狭める、左Grip+X: 再読込、左Grip+Y: Room Setup。
+    // 左Stick上下: 内側alpha、左Stick+Trigger/Grip: 自分から見た側面を拡張/縮小。左X+Y+Trigger+Grip 長押し: 調整値リセット。
     private void Update()
     {
         if (!useControllerInput)
         {
+            _resetHoldStartTime = -1f;
+            _resetHoldTriggered = false;
             HideSelectionRayVisual();
             return;
         }
         if (_appPaused || !_appHasFocus)
         {
+            _resetHoldStartTime = -1f;
+            _resetHoldTriggered = false;
             HideSelectionRayVisual();
             return;
         }
@@ -584,8 +751,15 @@ public class PassthroughTableMaskController : MonoBehaviour
         UpdateAimedTable();
 
         _lastRightGripAdjust = OVRInput.Get(OVRInput.Axis1D.PrimaryHandTrigger, OVRInput.Controller.RTouch) > 0.5f;
+        _lastLeftGripAdjust = OVRInput.Get(OVRInput.Axis1D.PrimaryHandTrigger, OVRInput.Controller.LTouch) > 0.5f;
+        _lastLeftIndexAdjust = OVRInput.Get(OVRInput.Axis1D.PrimaryIndexTrigger, OVRInput.Controller.LTouch) > 0.5f;
 
-        // A ボタン: PassthroughOnly → TablePassthroughOverVr → VrOnly の順に切替
+        bool leftXHeld = OVRInput.Get(OVRInput.Button.One, OVRInput.Controller.LTouch);
+        bool leftYHeld = OVRInput.Get(OVRInput.Button.Two, OVRInput.Controller.LTouch);
+        bool resetChordHeld = leftXHeld && leftYHeld && _lastLeftIndexAdjust && _lastLeftGripAdjust;
+        UpdateResetHold(resetChordHeld);
+
+        // A button: TablePassthroughOverVr -> VrOnly -> PassthroughOnly.
         if (displayModeButton.GetDown())
         {
             if (_lastRightGripAdjust)
@@ -599,45 +773,89 @@ public class PassthroughTableMaskController : MonoBehaviour
             CycleDisplayMode();
         }
 
-        // X ボタン: MRUK 手動再ロード
-        if (reloadMrukButton.GetDown())
+        if (_lastLeftGripAdjust && !_lastLeftIndexAdjust && reloadMrukButton.GetDown())
             StartCoroutine(ReloadMRUKScene());
 
-        if (roomSetupButton.GetDown())
+        if (_lastLeftGripAdjust && !_lastLeftIndexAdjust && roomSetupButton.GetDown())
             RequestRoomSetupAndReload();
+
+        if (!resetChordHeld && !_lastLeftGripAdjust)
+        {
+            float upwardInput = (upwardIncreaseButton.Get() ? 1f : 0f)
+                               - (upwardDecreaseButton.Get() ? 1f : 0f);
+            if (!Mathf.Approximately(upwardInput, 0f))
+            {
+                float adjustedUpwardExtension = Mathf.Clamp(
+                    upwardExtension + upwardInput * upwardAdjustSpeed * Time.deltaTime,
+                    0f,
+                    2f);
+                if (!Mathf.Approximately(adjustedUpwardExtension, upwardExtension))
+                {
+                    upwardExtension = adjustedUpwardExtension;
+                    MarkAdjustmentsDirty();
+                }
+            }
+        }
 
         if (selectTableButton.GetDown())
             SelectAimedTable();
 
-        // B ボタン: Fake Table snap (フォールバック)
-        if (snapFakeTableButton.GetDown() && referenceCamera != null)
-            SnapFakeTableToView();
+        bool snapFakeTablePressed = enableFakeTable
+                                    && _lastRightGripAdjust
+                                    && snapFakeTableButton.GetDown();
+        if (snapFakeTablePressed)
+        {
+            if (referenceCamera != null)
+                SnapFakeTableToView();
+        }
+        else if (toggleSelectionRayButton.GetDown())
+        {
+            showSelectionRay = !showSelectionRay;
+            Debug.Log($"[PTMC] SelectionRay = {(showSelectionRay ? "ON" : "OFF")}");
+        }
 
-        // Right grip + right stick vertical: height extension.
         _lastStickValue = GetRightThumbstick();
         const float stickDeadzone = 0.25f;
-        if (_lastRightGripAdjust && Mathf.Abs(_lastStickValue.y) > stickDeadzone)
-        {
-            upwardExtension = Mathf.Clamp(upwardExtension + _lastStickValue.y * upwardAdjustSpeed * Time.deltaTime, 0f, 2f);
-        }
-        else if (!_lastRightGripAdjust)
-        {
-            ApplyMrukTrackingSpaceLocomotion(_lastStickValue, stickDeadzone);
-        }
+        ApplyMrukTrackingSpaceLocomotion(_lastStickValue, stickDeadzone);
 
-        // Left stick selects one trim side. Left index grows, left grip shrinks.
+        // Left stick selects a trim side by user-relative direction. Left index grows, left grip shrinks.
         _lastLeftStickValue = OVRInput.Get(OVRInput.Axis2D.PrimaryThumbstick, OVRInput.Controller.LTouch);
         _selectedTrimTarget = GetDominantTrimTarget(_lastLeftStickValue, stickDeadzone);
-        _lastLeftIndexAdjust = OVRInput.Get(OVRInput.Axis1D.PrimaryIndexTrigger, OVRInput.Controller.LTouch) > 0.5f;
-        _lastLeftGripAdjust = OVRInput.Get(OVRInput.Axis1D.PrimaryHandTrigger, OVRInput.Controller.LTouch) > 0.5f;
-        if (!_lastLeftIndexAdjust && !_lastLeftGripAdjust)
+        if (!resetChordHeld && !_lastLeftIndexAdjust && !_lastLeftGripAdjust)
         {
             if (Mathf.Abs(_lastLeftStickValue.y) > stickDeadzone)
-                insideAlpha = Mathf.Clamp01(insideAlpha + _lastLeftStickValue.y * insideAlphaAdjustSpeed * Time.deltaTime);
+            {
+                float adjustedInsideAlpha = Mathf.Clamp01(insideAlpha - _lastLeftStickValue.y * insideAlphaAdjustSpeed * Time.deltaTime);
+                if (!Mathf.Approximately(adjustedInsideAlpha, insideAlpha))
+                {
+                    insideAlpha = adjustedInsideAlpha;
+                    MarkAdjustmentsDirty();
+                }
+            }
         }
-        else
+        else if (!resetChordHeld)
         {
             AdjustSelectedTrimTarget(_selectedTrimTarget, _lastLeftIndexAdjust, _lastLeftGripAdjust);
+        }
+    }
+
+    private void UpdateResetHold(bool resetChordHeld)
+    {
+        if (!resetChordHeld)
+        {
+            _resetHoldStartTime = -1f;
+            _resetHoldTriggered = false;
+            return;
+        }
+
+        if (_resetHoldStartTime < 0f)
+            _resetHoldStartTime = Time.realtimeSinceStartup;
+
+        if (!_resetHoldTriggered
+            && Time.realtimeSinceStartup - _resetHoldStartTime >= Mathf.Max(0f, resetHoldSeconds))
+        {
+            _resetHoldTriggered = true;
+            ResetAdjustments();
         }
     }
 
@@ -747,13 +965,56 @@ public class PassthroughTableMaskController : MonoBehaviour
         return null;
     }
 
-    private static int GetDominantTrimTarget(Vector2 stick, float deadzone)
+    private int GetDominantTrimTarget(Vector2 stick, float deadzone)
     {
         float absX = Mathf.Abs(stick.x);
         float absY = Mathf.Abs(stick.y);
         if (absX < deadzone && absY < deadzone) return 0;
+
+        if (_sideNormalsValid && TryGetUserHorizontalAxes(out Vector3 right, out Vector3 forward))
+        {
+            Vector3 direction = right * stick.x + forward * stick.y;
+            if (direction.sqrMagnitude >= 0.0001f)
+            {
+                int bestTarget = 1;
+                float bestDot = Vector3.Dot(_sideOutwardNormals[bestTarget], direction);
+                for (int target = 2; target <= 4; target++)
+                {
+                    float dot = Vector3.Dot(_sideOutwardNormals[target], direction);
+                    if (dot > bestDot)
+                    {
+                        bestTarget = target;
+                        bestDot = dot;
+                    }
+                }
+                return bestTarget;
+            }
+        }
+
         if (absX >= absY) return stick.x < 0f ? 1 : 2; // W-, W+
         return stick.y < 0f ? 3 : 4; // D-, D+
+    }
+
+    private bool TryGetUserHorizontalAxes(out Vector3 right, out Vector3 forward)
+    {
+        Camera cam = referenceCamera != null ? referenceCamera : ResolveCamera();
+        if (cam == null)
+        {
+            right = Vector3.zero;
+            forward = Vector3.zero;
+            return false;
+        }
+
+        right = cam.transform.right;
+        forward = cam.transform.forward;
+        right.y = 0f;
+        forward.y = 0f;
+        if (right.sqrMagnitude < 0.0001f || forward.sqrMagnitude < 0.0001f)
+            return false;
+
+        right.Normalize();
+        forward.Normalize();
+        return true;
     }
 
     private void AdjustSelectedTrimTarget(int target, bool grow, bool shrink)
@@ -762,22 +1023,37 @@ public class PassthroughTableMaskController : MonoBehaviour
 
         float delta = HorizontalInsetAdjustSpeed * Time.deltaTime;
         float signedDelta = grow ? -delta : delta;
+        float previousValue;
+        float adjustedValue;
 
         switch (target)
         {
             case 1:
-                _widthMinInset = ClampStoredSideInset(_widthMinInset + signedDelta);
+                previousValue = _widthMinInset;
+                adjustedValue = ClampStoredSideInset(previousValue + signedDelta);
+                _widthMinInset = adjustedValue;
                 break;
             case 2:
-                _widthMaxInset = ClampStoredSideInset(_widthMaxInset + signedDelta);
+                previousValue = _widthMaxInset;
+                adjustedValue = ClampStoredSideInset(previousValue + signedDelta);
+                _widthMaxInset = adjustedValue;
                 break;
             case 3:
-                _depthMinInset = ClampStoredSideInset(_depthMinInset + signedDelta);
+                previousValue = _depthMinInset;
+                adjustedValue = ClampStoredSideInset(previousValue + signedDelta);
+                _depthMinInset = adjustedValue;
                 break;
             case 4:
-                _depthMaxInset = ClampStoredSideInset(_depthMaxInset + signedDelta);
+                previousValue = _depthMaxInset;
+                adjustedValue = ClampStoredSideInset(previousValue + signedDelta);
+                _depthMaxInset = adjustedValue;
                 break;
+            default:
+                return;
         }
+
+        if (!Mathf.Approximately(adjustedValue, previousValue))
+            MarkAdjustmentsDirty();
     }
 
     private static float ClampStoredSideInset(float value)
@@ -858,6 +1134,7 @@ public class PassthroughTableMaskController : MonoBehaviour
         if (index < 0) return;
         _selectedTableIndex = index;
         _table = _aimedTable;
+        _sideNormalsValid = false;
         _lastTableSelectInfo = $"selected={_selectedTableIndex + 1}/{_allTables.Count}";
         RecolorSelected();
     }
@@ -950,6 +1227,8 @@ public class PassthroughTableMaskController : MonoBehaviour
 
     private void LateUpdate()
     {
+        TrySaveAdjustments();
+
         if (_appPaused || !_appHasFocus)
         {
             if (maskRenderer != null && maskRenderer.enabled) maskRenderer.enabled = false;
@@ -972,8 +1251,9 @@ public class PassthroughTableMaskController : MonoBehaviour
 
         bool depthReady = depthManager != null && depthManager.enabled && depthManager.IsDepthAvailable;
         bool useMRUKTable = _table != null;
-        bool useFakeTable = !useMRUKTable && debugFakeTable != null;
+        bool useFakeTable = enableFakeTable && !useMRUKTable && debugFakeTable != null;
         bool hasTableSource = useMRUKTable || useFakeTable;
+        if (!hasTableSource) _sideNormalsValid = false;
         bool shouldRender = IsTableMode() && depthReady && hasTableSource && _depthSupported;
 
         UpdateVirtualSceneState(IsVrVisibleMode());
@@ -1027,6 +1307,28 @@ public class PassthroughTableMaskController : MonoBehaviour
         {
             _widthAxisIndex = horizontalB;
             _depthAxisIndex = horizontalA;
+        }
+
+        Vector3 widthWorldDirection = Vector3.zero;
+        widthWorldDirection[_widthAxisIndex] = 1f;
+        widthWorldDirection = tableLocalToWorld.MultiplyVector(widthWorldDirection).normalized;
+        widthWorldDirection.y = 0f;
+
+        Vector3 depthWorldDirection = Vector3.zero;
+        depthWorldDirection[_depthAxisIndex] = 1f;
+        depthWorldDirection = tableLocalToWorld.MultiplyVector(depthWorldDirection).normalized;
+        depthWorldDirection.y = 0f;
+
+        _sideNormalsValid = widthWorldDirection.sqrMagnitude >= 0.0001f
+                         && depthWorldDirection.sqrMagnitude >= 0.0001f;
+        if (_sideNormalsValid)
+        {
+            widthWorldDirection.Normalize();
+            depthWorldDirection.Normalize();
+            _sideOutwardNormals[1] = -widthWorldDirection;
+            _sideOutwardNormals[2] = widthWorldDirection;
+            _sideOutwardNormals[3] = -depthWorldDirection;
+            _sideOutwardNormals[4] = depthWorldDirection;
         }
 
         Vector3 boundsMin = -halfSize;
@@ -1263,8 +1565,10 @@ public class PassthroughTableMaskController : MonoBehaviour
             ? MRUK.Instance.SceneSettings.DataSource.ToString()
             : "(null)";
 
-        string activeSource = (_table != null) ? "MRUK" : (debugFakeTable != null ? "FakeTable" : "None");
-        string tableInfo = (_table != null || debugFakeTable != null)
+        bool useFakeTable = enableFakeTable && _table == null && debugFakeTable != null;
+        bool hasTableSource = _table != null || useFakeTable;
+        string activeSource = (_table != null) ? "MRUK" : (useFakeTable ? "FakeTable" : "None");
+        string tableInfo = hasTableSource
             ? $"src={activeSource}  size={_lastBoundsSize}  center={_lastBoundsCenter}"
             : "Wait";
 
@@ -1292,10 +1596,10 @@ public class PassthroughTableMaskController : MonoBehaviour
         }
         if (string.IsNullOrEmpty(labelCountStr)) labelCountStr = "(no anchors)";
 
-        string upInfo = (_table != null || debugFakeTable != null)
+        string upInfo = hasTableSource
             ? $"axis={(_upAxisIndex == 0 ? "X" : _upAxisIndex == 1 ? "Y" : "Z")} sign={(_upAxisSign > 0 ? "+" : "-")}"
             : "n/a";
-        string horizontalInfo = (_table != null || debugFakeTable != null)
+        string horizontalInfo = hasTableSource
             ? $"W={AxisName(_widthAxisIndex)} D={AxisName(_depthAxisIndex)}"
             : "n/a";
 
@@ -1315,12 +1619,16 @@ public class PassthroughTableMaskController : MonoBehaviour
             (_lastStickValue.y >  0.5f ? "↑" : _lastStickValue.y < -0.5f ? "↓" : "・") +
             (_lastStickValue.x >  0.5f ? "→" : _lastStickValue.x < -0.5f ? "←" : "・");
         string leftStickInd = TrimTargetName(_selectedTrimTarget);
+        string trimInfo = GetSelectedTrimInfo();
         string trimMode = _lastLeftIndexAdjust == _lastLeftGripAdjust
             ? "Hold"
             : _lastLeftIndexAdjust ? "Grow" : "Shrink";
-        string rightMode = _lastRightGripAdjust ? "Height" : "MRUKMove";
+        const string rightMode = "MRUKMove";
         bool rConnected = OVRInput.IsControllerConnected(OVRInput.Controller.RTouch);
         bool lConnected = OVRInput.IsControllerConnected(OVRInput.Controller.LTouch);
+        string savedStatus = Time.realtimeSinceStartup - _lastResetTime < 2f
+            ? "Reset"
+            : persistAdjustments ? (_adjustmentsDirty ? "pending" : "yes") : "off";
 
         string err = string.IsNullOrEmpty(_lastError) || _table != null ? "" : $"\nERR: {_lastError}";
 
@@ -1334,19 +1642,56 @@ public class PassthroughTableMaskController : MonoBehaviour
             $"Anchors(current room): {labelCountStr}\n" +
             $"MRUK Tbl: {mrukTableInfo}\n" +
             $"Active Src: {tableInfo}\n" +
-            $"RaySelect: {_lastTableSelectInfo}  SpaceSetup: {(_spaceSetupInProgress ? "Busy" : "Ready")}\n" +
+            $"RaySelect: {_lastTableSelectInfo}  Ray: {(showSelectionRay ? "ON" : "OFF")}  SpaceSetup: {(_spaceSetupInProgress ? "Busy" : "Ready")}\n" +
             $"Axes: Up={upInfo}  {horizontalInfo}\n" +
             $"MaskRange: Up={upwardExtension:F2}m  W-={_widthMinInset:F2} W+={_widthMaxInset:F2}  D-={_depthMinInset:F2} D+={_depthMaxInset:F2}\n" +
-            $"InsideAlpha={insideAlpha:F2}\n" +
+            $"{trimInfo}\n" +
+            $"InsideAlpha={insideAlpha:F2}  Saved: {savedStatus}\n" +
             $"ShaderDebug: {(DebugMaskModeValue > 0.5f ? "ON" : "OFF")} mode={DebugMaskModeValue:F1}\n" +
             $"Cam: ({camPos.x:F2},{camPos.y:F2},{camPos.z:F2})  fwd=({camFwd.x:F2},{camFwd.y:F2},{camFwd.z:F2})\n" +
             $"PlayerRoot: {playerInfo}\n" +
             $"TrackingSpaceOffset: {offsetInfo}  MaskMirror={(mirrorMrukOffsetToMask ? "ON" : "OFF")}\n" +
             $"Input: {aInd} R-stick:{stickInd} {rightMode}  L-select:{leftStickInd} {trimMode}  R={rConnected} L={lConnected}\n" +
-            "A=display mode  R-stick Y=MRUK offset move  R-stick X=MRUK offset turn  R-grip+A=debug HUD  R-grip+R-stick Y=height\n" +
-            "L-stick Y=inside alpha  L-stick+index/grip selects W-/W+/D-/D+ and grows/shrinks\n" +
-            "Y=room setup  X=MRUK reload  B=snap fake" +
+            $"A=display mode  R-stick Y=MRUK offset move  R-stick X=MRUK offset turn  R-grip+A=debug HUD  B=ray{(enableFakeTable ? "  R-grip+B=snap fake" : "")}\n" +
+            "L-stick Y=inside alpha  L-stick+index/grip selects side by user direction (left/right/near/far) and grows/shrinks\n" +
+            "Y/X=height up/down  L-grip+X=MRUK reload  L-grip+Y=room setup\n" +
+            "L-X+Y+index+grip hold=reset" +
             err;
+    }
+
+    private string GetSelectedTrimInfo()
+    {
+        if (_selectedTrimTarget == 0) return "Trim: -";
+
+        string userDirection = "n/a";
+        if (_sideNormalsValid
+            && _selectedTrimTarget < _sideOutwardNormals.Length
+            && TryGetUserHorizontalAxes(out Vector3 right, out Vector3 forward))
+        {
+            Vector3 normal = _sideOutwardNormals[_selectedTrimTarget];
+            userDirection = "right";
+            float bestDot = Vector3.Dot(normal, right);
+
+            float dot = Vector3.Dot(normal, -right);
+            if (dot > bestDot)
+            {
+                userDirection = "left";
+                bestDot = dot;
+            }
+
+            dot = Vector3.Dot(normal, forward);
+            if (dot > bestDot)
+            {
+                userDirection = "far";
+                bestDot = dot;
+            }
+
+            dot = Vector3.Dot(normal, -forward);
+            if (dot > bestDot)
+                userDirection = "near";
+        }
+
+        return $"Trim: {TrimTargetName(_selectedTrimTarget)} (user {userDirection})";
     }
 
     private static string TrimTargetName(int target)
@@ -1370,19 +1715,32 @@ public class PassthroughTableMaskController : MonoBehaviour
 
     public void SetMaskEnabled(bool value) => ApplyDisplayMode(value ? DisplayMode.TablePassthroughOverVr : DisplayMode.PassthroughOnly, false);
     public void ToggleMask()                => CycleDisplayMode();
-    public void SetUpwardExtension(float m) => upwardExtension = Mathf.Clamp(m, 0f, 2f);
+    public void SetUpwardExtension(float m)
+    {
+        float adjustedValue = Mathf.Clamp(m, 0f, 2f);
+        if (Mathf.Approximately(adjustedValue, upwardExtension)) return;
+        upwardExtension = adjustedValue;
+        MarkAdjustmentsDirty();
+    }
+
     public void SetWidthInset(float m)
     {
-        float inset = Mathf.Clamp(m, -MaxHorizontalOutset, 1f);
+        float inset = ClampStoredSideInset(m);
+        bool changed = !Mathf.Approximately(inset, _widthMinInset)
+                    || !Mathf.Approximately(inset, _widthMaxInset);
         _widthMinInset = inset;
         _widthMaxInset = inset;
+        if (changed) MarkAdjustmentsDirty();
     }
 
     public void SetDepthInset(float m)
     {
-        float inset = Mathf.Clamp(m, -MaxHorizontalOutset, 1f);
+        float inset = ClampStoredSideInset(m);
+        bool changed = !Mathf.Approximately(inset, _depthMinInset)
+                    || !Mathf.Approximately(inset, _depthMaxInset);
         _depthMinInset = inset;
         _depthMaxInset = inset;
+        if (changed) MarkAdjustmentsDirty();
     }
 
     public void SnapFakeTableToView()
@@ -1402,5 +1760,6 @@ public class PassthroughTableMaskController : MonoBehaviour
         debugFakeTable.position = new Vector3(horizPos.x, fakeTableHeight, horizPos.z);
         debugFakeTable.rotation = Quaternion.LookRotation(horizFwd, Vector3.up);
         debugFakeTable.localScale = Vector3.one;
+        _sideNormalsValid = false;
     }
 }
