@@ -63,7 +63,7 @@ URP では次を設定します。
 
 Built-in では 3D テンプレートを使用します。`com.unity.render-pipelines.universal` の導入と URP Render Pipeline Asset の設定は不要です。Color Space は Linear にします。
 
-マスクシェーダには URP 用と Built-in 用の SubShader があり、それぞれ Meta XR Core SDK の `EnvironmentOcclusionURP.hlsl` と `EnvironmentOcclusionBiRP.cginc` を使用します。使用中のレンダーパイプラインに対応する SubShader が選ばれるため、URP パッケージは Built-in では不要です。Meta XR Core SDK はどちらでも必要です。Always Included Shaders への追加は不要です。
+マスクシェーダは Meta XR Core SDK の `EnvironmentOcclusionBiRP.cginc` と `UnityCG.cginc` だけを使う 1 つの SubShader で、URP と Built-in の両方で同じものが描画されます。URP パッケージは Built-in では不要です。Meta XR Core SDK はどちらでも必要です。Always Included Shaders への追加は不要です。
 
 ### 3.4 OpenXR と Meta Quest
 
