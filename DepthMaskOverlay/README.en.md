@@ -196,7 +196,7 @@ This `.unitypackage` does not contain any files from `Packages/` of the Meta XR 
 
 ### Citing the research presentation
 
-Kizashi Nakano and signs, “VR空間における現実の食品表示手法の検討” (A Study of Methods for Displaying Real Food in VR Space), Virtual Conference 2026 (バーチャル学会2026).
+Kizashi Nakano and signs, “VR空間における現実の食品表示手法の検討” (Displaying Real Food in a Virtual Environment), Virtual Conference 2026 (バーチャル学会2026).
 
 ## 9. Contact
 
