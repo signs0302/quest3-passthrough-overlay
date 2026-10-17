@@ -4,7 +4,7 @@
 
 ## 1. Overview
 
-A Unity implementation for Meta Quest 3 that reads the table registered in Room Setup with the Meta MR Utility Kit (MRUK) and uses the depth from the Environment Depth API to show only the area above the table as passthrough. Real-world pixels that fall inside the table's box volume are identified from the depth and shown inside the VR view.
+A Unity implementation for Meta Quest 3 that reads the table registered in Room Setup with the Meta MR Utility Kit (MRUK) and uses the depth from the Environment Depth API to show only the area above the table as passthrough. Real-world pixels that fall inside the table's box volume are identified from the depth and shown inside the virtual environment.
 
 It is not limited to tableware and food; it can also show keyboards, tools and other objects on the table.
 
@@ -132,7 +132,7 @@ Confirm that the final merged AndroidManifest contains at least the following.
 
 1. Keep the headset connected to the internet on the first launch. The room data cannot be loaded until the app passes verification.
 2. Allow all permission dialogs.
-3. Right after launch, the VR environment is shown in `TablePassthroughOverVr`. After about 3 seconds the room data is loaded and a passthrough opening appears on the table.
+3. Right after launch, the virtual environment is shown in `TablePassthroughOverVr`. After about 3 seconds the room data is loaded and a passthrough opening appears on the table.
 4. Press right grip + A to show the HUD and confirm that `DevResult` is `Success` and that TABLE is 1 or more. On failure, reload with left grip + X; if no table is registered, open Room Setup with left grip + Y.
 5. If there are several tables, point the right controller's ray at one and press the right index trigger to select it.
 6. Press A to switch to `VrOnly` / `PassthroughOnly` and compare the views.
@@ -175,7 +175,7 @@ To check the positions of the table anchors as wireframes, set `Spawn On Start` 
 
 To test in an environment without an MRUK table, enable `Enable Fake Table` in the Inspector of `PassthroughTableMaskController` and press right grip + B to place a temporary table in front of you.
 
-To show a helper's hands or objects up to the far side of the table, hold the left index trigger, select the far side with the left stick while watching the side name on the HUD and the ray, and expand it outward. If the room and the VR space are misaligned, adjust `TrackingSpaceOffset` with the right stick. Do not move `OVRCameraRig` or its `trackingSpace` directly, as this conflicts with MRUK World Lock.
+To show a helper's hands or objects up to the far side of the table, hold the left index trigger, select the far side with the left stick while watching the side name on the HUD and the ray, and expand it outward. If the room and the virtual environment are misaligned, adjust `TrackingSpaceOffset` with the right stick. Do not move `OVRCameraRig` or its `trackingSpace` directly, as this conflicts with MRUK World Lock.
 
 ## 6. Privacy
 

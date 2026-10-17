@@ -2,7 +2,7 @@
 
 日本語: [README.md](README.md)
 
-Unity implementations for showing objects on a table, including food (and keyboards, tools and so on), in VR space using a Meta Quest 3 alone.
+Unity implementations for showing objects on a table, including food (and keyboards, tools and so on), in a virtual environment using a Meta Quest 3 alone.
 
 ## Comparison of the Methods
 
