@@ -40,6 +40,6 @@ Meta Quest 3 単体で、食品を含む机上の物体（キーボードや工�
 
 ## 連絡先
 
-- Author: signs
+- Author: Kizashi Nakano
 - Email: kizashi@cyber.t.u-tokyo.ac.jp
 - X: [@signs0302](https://x.com/signs0302)

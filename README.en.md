@@ -40,6 +40,6 @@ Kizashi Nakano and signs, “VR空間における現実の食品表示手法の�
 
 ## Contact
 
-- Author: signs
+- Author: Kizashi Nakano
 - Email: kizashi@cyber.t.u-tokyo.ac.jp
 - X: [@signs0302](https://x.com/signs0302)
