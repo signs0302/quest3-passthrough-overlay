@@ -163,11 +163,11 @@ Meta XR Project Setup Tool を開き、Android／Quest 向けの Required 項目
 | 左人差し指トリガーまたは左グリップ + 左スティック | 自分から見た向き（左／右／手前／奥）の側面を選び、トリガーで外へ広げ、グリップで内へ縮める |
 | 左スティック上下（左トリガー／グリップなし） | 机の穴に残す VR の割合（`Inside Alpha`）を 0～1 で調整する。上でパススルー側（0）、下で VR 側（1）へ動く |
 
-`Inside Alpha`、机から上へ見せる範囲、側面トリムの調整値はヘッドセット内に自動保存され、次回起動時に復元されます。保存を止めるには `PassthroughTableMaskController` の Inspector で `Persist Adjustments` を無効にします。保存値を消すには左 X + Y + 人差し指トリガー + グリップを 1 秒長押しするか、同コンポーネントの右クリックメニュー `Clear Saved Adjustments` を使うか、アプリをアンインストールします。
+`Inside Alpha`、机から上へ見せる範囲、側面トリムの調整値はヘッドセット内に自動保存され、次回起動時に復元されます。保存を止めるには `DepthMaskAdjustmentStore` の Inspector で `Persist Adjustments` を無効にします。保存値を消すには左 X + Y + 人差し指トリガー + グリップを 1 秒長押しするか、同コンポーネントの右クリックメニュー `Clear Saved Adjustments` を使うか、アプリをアンインストールします。
 
 保存値が無いとき、机の穴に残す VR の割合の初期値は `Assets/DepthMaskOverlay/Materials/PassthroughTableMaskMat.mat` の `Inside Alpha (table)` で設定します。机の外の VR の不透明度は同じマテリアルの `Outside Alpha (VR)` で設定します。通常は 1 のままにします。
 
-ボタン割り当ては `PassthroughTableMaskController` の Inspector の `Controller Input` で変更できます。
+ボタン割り当ては `DepthMaskInput` の Inspector の `Controller Input` で変更できます。
 
 机のアンカーの位置をワイヤーフレームで確認したいときは、`Player/AnchorPrefabSpawner_Wireframe` の `Spawn On Start` を `Current Room Only` にします。ワイヤーフレームは右スティックの移動には追従しません。通常は `None` のままにします。
 

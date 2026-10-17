@@ -111,6 +111,9 @@ GameObject:
   m_Component:
   - component: {fileID: 6538419847777203603}
   - component: {fileID: 8226723703555905062}
+  - component: {fileID: 2337842333269699232}
+  - component: {fileID: 2230154138522159477}
+  - component: {fileID: 2980827469480465771}
   m_Layer: 0
   m_Name: PassthroughTableMaskController
   m_TagString: Untagged
@@ -150,6 +153,9 @@ MonoBehaviour:
   passthroughLayer: {fileID: 0}
   referenceCamera: {fileID: 0}
   anchorSpawner: {fileID: 1021495917832638805}
+  input: {fileID: 2337842333269699232}
+  hud: {fileID: 2230154138522159477}
+  adjustmentStore: {fileID: 2980827469480465771}
   displayMode: 1
   maskEnabled: 0
   upwardExtension: 0.5
@@ -157,13 +163,49 @@ MonoBehaviour:
   enableDepthOnlyWhileMaskEnabled: 1
   virtualSceneRootNames:
   - Environment
+  enableFakeTable: 0
   debugFakeTable: {fileID: 0}
   debugFakeTableSize: {x: 1.2, y: 0.05, z: 0.6}
   fakeTableHeight: 0.7
   fakeTableForwardDistance: 0.5
+  insideAlpha: 0
+  tableSelectRayLength: 5
+  showSelectionRay: 1
+  selectionRayWidth: 0.01
+  selectionRayColor: {r: 1, g: 1, b: 0, a: 1}
+  selectionRayHitColor: {r: 0, g: 1, b: 0, a: 1}
+  playerRoot: {fileID: 4158320401649805883}
+  mirrorMrukOffsetToPlayer: 1
+  mirrorMrukOffsetToMask: 1
+  autoLoadMRUKAfterStartup: 1
+  startupMRUKLoadDelay: 3
+  resumeMRUKLoadGuardSeconds: 1
+  selectedColor: {r: 1, g: 0, b: 1, a: 1}
+  tableColor: {r: 1, g: 0.2, b: 0.2, a: 1}
+--- !u!114 &2337842333269699232
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1749971275011681263}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ebd2be4e6e564e569977b5e1327bf085, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DepthMaskInput
+  controller: {fileID: 8226723703555905062}
+  hud: {fileID: 2230154138522159477}
+  adjustmentStore: {fileID: 2980827469480465771}
   useControllerInput: 1
   displayModeButton:
     controller: 2
+    button: 1
+  upwardIncreaseButton:
+    controller: 1
+    button: 2
+  upwardDecreaseButton:
+    controller: 1
     button: 1
   reloadMrukButton:
     controller: 1
@@ -177,26 +219,50 @@ MonoBehaviour:
   snapFakeTableButton:
     controller: 2
     button: 2
+  toggleSelectionRayButton:
+    controller: 2
+    button: 2
   upwardAdjustSpeed: 0.3
-  tableSelectRayLength: 5
-  showSelectionRay: 1
-  selectionRayWidth: 0.01
-  selectionRayColor: {r: 1, g: 1, b: 0, a: 1}
-  selectionRayHitColor: {r: 0, g: 1, b: 0, a: 1}
-  playerRoot: {fileID: 4158320401649805883}
-  mirrorMrukOffsetToPlayer: 1
-  mirrorMrukOffsetToMask: 1
+  insideAlphaAdjustSpeed: 0.5
   playerMoveSpeed: 3
   playerTurnSpeed: 60
-  autoLoadMRUKAfterStartup: 1
-  startupMRUKLoadDelay: 3
-  resumeMRUKLoadGuardSeconds: 1
+  resetHoldSeconds: 1
+--- !u!114 &2230154138522159477
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1749971275011681263}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b279588d78534f3c8c4f95208fe9b9e7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DepthMaskHud
+  controller: {fileID: 8226723703555905062}
+  input: {fileID: 2337842333269699232}
+  adjustmentStore: {fileID: 2980827469480465771}
   autoCreateHUD: 1
   hudDistance: 1
   hudVerticalOffset: -0.45
   hudFontSize: 28
-  selectedColor: {r: 1, g: 0, b: 1, a: 1}
-  tableColor: {r: 1, g: 0.2, b: 0.2, a: 1}
+--- !u!114 &2980827469480465771
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1749971275011681263}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e60001d169d44662afeb23d2fcb5e544, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DepthMaskAdjustmentStore
+  controller: {fileID: 8226723703555905062}
+  input: {fileID: 2337842333269699232}
+  hud: {fileID: 2230154138522159477}
+  persistAdjustments: 1
+  persistenceKeyPrefix: DepthMaskOverlay.
 --- !u!1 &2915576001308930611
 GameObject:
   m_ObjectHideFlags: 0
