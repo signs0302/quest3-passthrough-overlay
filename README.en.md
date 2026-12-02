@@ -8,7 +8,7 @@ Unity implementations for showing objects on a table, including food (and keyboa
 
 | Method | How it works | Preparation | Unity / Render Pipeline | Meta XR SDK | Target device |
 |---|---|---|---|---|---|
-| Chroma Key Overlay | Cuts out objects and hands from Passthrough Camera API images using a green cloth as the cue | Lay a green cloth under the display area | Unity 2022.3.58f1 / Built-in Render Pipeline or URP | 83.0.4 | Meta Quest 3 (Horizon OS v83 or later) |
+| Chroma Key Overlay | Cuts out objects and hands from Passthrough Camera API images using a green cloth as the cue | Lay a green cloth under the display area | Unity 2022.3.58f1 / Built-in Render Pipeline or URP | MRUK 201.0.0, Core and Interaction SDK OVR 207.0.1 | Meta Quest 3 (Horizon OS v83 or later) |
 | Depth Mask Overlay | Gets the table with MRUK and shows only the area above the table using the depth from the Environment Depth API | Register the table as TABLE in Room Setup | Unity 6000.3.13f1 / URP 17.3.0 or Built-in Render Pipeline | Core and MRUK 74.0.2, Interaction SDK OVR 74.0.3 | Meta Quest 3 (Horizon OS v203) |
 
 ## Download
